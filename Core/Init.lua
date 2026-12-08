@@ -52,6 +52,23 @@ function ns.RunOutOfCombat(key, fn)
 end
 
 -------------------------------------------------------------------------------
+--  "Blocked from an action only available to the Blizzard UI": not a Lua
+--  error, so nothing else says which call it was. Keep the call and where it
+--  came from (saved, so it survives a reload) for /bnf debug.
+-------------------------------------------------------------------------------
+local refused = CreateFrame("Frame")
+refused:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+refused:RegisterEvent("ADDON_ACTION_BLOCKED")
+refused:SetScript("OnEvent", function(_, event, addon, func)
+    if addon ~= ADDON or not ns.db then return end
+    ns.db.refused = ns.db.refused or {}
+    local log = ns.db.refused
+    log[#log + 1] = ("%s | %s | %s | combat=%s | %s"):format(date("%m/%d %H:%M:%S"), event, tostring(func),
+        tostring(InCombatLockdown()), debugstack and debugstack(2, 10, 0) or "")
+    while #log > 20 do table.remove(log, 1) end
+end)
+
+-------------------------------------------------------------------------------
 --  Modules register what runs at PLAYER_LOGIN. One failing doesn't stop the rest.
 -------------------------------------------------------------------------------
 local loginCallbacks = {}
@@ -175,6 +192,9 @@ SlashCmdList.BETTERNATIVEFRAMES = function(msg)
             for _, line in ipairs(ns.Stats()) do print("  " .. line) end
         end
         for _, line in ipairs(ns.errorOrder) do print(("  |cffff6060%dx|r %s"):format(ns.errors[line], line)) end
+        for _, line in ipairs(ns.db.refused or {}) do
+            print("  |cffff6060refused|r " .. (line:match("^[^|]+|[^|]+|[^|]+|[^|]+") or line))
+        end
     elseif cmd == "" or cmd == "options" or cmd == "config" then
         if ns.OpenOptions then ns.OpenOptions() end
     else

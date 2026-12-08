@@ -290,8 +290,16 @@ local function Build()
     Settings.RegisterAddOnCategory(category)
 end
 
+-- The game only lets an addon open Settings out of combat: in a fight,
+-- open it once the fight ends.
 function ns.OpenOptions()
-    if category then Settings.OpenToCategory(category:GetID()) end
+    if not category then return end
+    if InCombatLockdown() then
+        ns.Print("Options open when this fight ends.")
+        ns.RunOutOfCombat("openOptions", ns.OpenOptions)
+        return
+    end
+    Settings.OpenToCategory(category:GetID())
 end
 
 ns.OnLogin(function()
