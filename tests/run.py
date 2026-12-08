@@ -94,6 +94,7 @@ local function NewFrame(kind, name, parent)
     function m:CreateTexture() return NewFrame("Texture") end
     function m:CreateFontString() return NewFrame("FontString") end
     function m:CreateAnimationGroup() return NewFrame("AnimationGroup") end
+    function m:CreateAnimation() return NewFrame("Animation") end
     function m:GetID() return 1 end
     if name then _G[name] = f end
     -- methods (capitalized) are no-ops; other fields are nil, as in the game
@@ -214,6 +215,27 @@ print = function() end
 GetCursorPosition = function() return 0, 0 end
 issecretvalue = function() return false end
 CompactUnitFrame_UpdateName = function() end
+IsInRaid = function() return false end
+UnitIsFriend = function() return true end
+UnitGroupRolesAssigned = function() return "NONE" end
+UnitIsGroupLeader = function(u) return u == "player" end
+UnitIsGroupAssistant = function() return false end
+UnitInRange = function() return false, true end
+UnitCastingInfo = function() return nil end
+GetRaidTargetIndex = function(u) return u == "party1" and 8 or nil end
+SetRaidTargetIconTexture = function() end
+GetRealmName = function() return "Realm" end
+GetTime = function() return 100 end
+GetWeaponEnchantInfo = function() return false end
+GameTooltip_Hide = function() end
+IsPlayerSpell = function(id) return id == 6673 end -- a warrior with Battle Shout
+C_Spell = {
+    GetSpellName = function(id) return "Spell" .. id end,
+    GetSpellTexture = function() return 136000 end,
+    GetSpellInfo = function() return nil end,
+}
+C_AddOns = { IsAddOnLoaded = function() return true end, LoadAddOn = function() end }
+C_SpecializationInfo = { GetActiveSpecGroup = function() return SPEC or 1 end }
 """
 
 steps = r"""
@@ -252,6 +274,39 @@ return function(fireLoaded, fireLogin)
     local w
     for _, s in ipairs(party.settings) do if s.setting == 10 then w = s.value end end
     assert(w == 58, "party width stored as " .. tostring(w) .. ", wanted 130 - 72 = 58")
+    -- buff icons in each mode, and combat's fixed slots
+    for _, mode in ipairs({ "missing", "yours", "off", "missing" }) do
+        ns.db.buffIcons = mode
+        try("buff mode " .. mode, ns.Refresh)
+    end
+    assert(ns.Buffs.stats.shown >= 1, "no missing-buff icon for Battle Shout")
+    FIRE("UNIT_AURA", "party1")
+    FIRE("PLAYER_REGEN_DISABLED")
+    FIRE("PLAYER_REGEN_ENABLED")
+    -- profiles: a new one is a copy, switching loads, deleting goes back to Default
+    local P = ns.Profiles
+    assert(P.Active() == "Default", "starts on " .. tostring(P.Active()))
+    assert(P.New("Healing"), "new profile")
+    assert(P.Active() == "Healing", "new profile not active")
+    ns.db.threat = false
+    ns.Refresh()
+    assert(P.Use("Default") and ns.db.threat == true, "Default didn't come back")
+    assert(P.Use("Healing") and ns.db.threat == false, "Healing didn't keep its change")
+    P.SetSpecProfile(2, "Default")
+    SPEC = 2
+    FIRE("ACTIVE_TALENT_GROUP_CHANGED")
+    assert(P.Active() == "Default", "spec 2 didn't switch profile")
+    assert(P.Delete("Healing") and not ns.db.profiles.Healing, "delete")
+    assert(not P.Delete("Default"), "Default can't be deleted")
+    -- export / import round trip
+    local text = P.Export()
+    assert(text:find("^BNF1:") and text:find("em.partyW="), "export: " .. text)
+    ns.db.powerText = "off"
+    ns.db.levels = false
+    local got = P.Import(text:gsub("powerText=%w+", "powerText=always"))
+    assert(got and got > 10, "import took " .. tostring(got))
+    assert(ns.db.powerText == "always" and ns.db.levels == true, "import didn't set values")
+    assert(P.Import("hello") == nil, "junk imported")
     try("slash", SlashCmdList.BETTERNATIVEFRAMES, "help")
     try("stats", ns.Stats)
     return #ns.errorOrder == 0 or table.concat(ns.errorOrder, "; ")
@@ -298,4 +353,4 @@ if failures:
     for f in failures:
         print("  " + f)
     sys.exit(1)
-print(f"ok: {len(sources)} files parse, toc complete, load + login + options + demo + walkthrough + apply run clean")
+print(f"ok: {len(sources)} files parse, toc complete, load + login + options + demo + walkthrough + buff icons + combat + profiles + import/export + apply run clean")

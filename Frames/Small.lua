@@ -103,6 +103,15 @@ local function Update(f)
 
     pcall(f.nameText.SetText, f.nameText, UnitName(unit))
     L.ShowLevel(f.lvl, unit)
+
+    -- faded out of range, as Blizzard fades the party and raid frames. The
+    -- game can only tell for your group and pets; anyone else stays solid.
+    local alpha = 1
+    if ns.db.rangeFade and UnitInRange then
+        local ok, inRange, checked = pcall(UnitInRange, unit)
+        if ok and checked and not isSecret(checked) and not isSecret(inRange) and not inRange then alpha = 0.55 end
+    end
+    f:SetAlpha(alpha)
 end
 
 -- the focus's cast bar: the game's own small cast bar, given the focus unit

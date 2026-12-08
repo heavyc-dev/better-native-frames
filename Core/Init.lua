@@ -73,10 +73,19 @@ ns.defaults = {
     levels         = true,   -- level at the name strip's right end
     powerText      = "auto", -- numbers on the power bar: always / auto (combat, mouseover) / off
     healthText     = true,   -- health as "961 | 100%" when Blizzard's health text is on
+    deadLook       = true,   -- dead / offline: grey outline, crest and name
+    groupIcons     = true,   -- leader crown and raid marker on the frames
+    healBars       = true,   -- incoming heals in the bar texture, your own frame's colors
+    -- buff icons on the party and raid frames
+    buffIcons      = "missing", -- missing (clickable, buffs you can cast) / yours (your buffs on them) / off
+    dispelIcons    = true,   -- clickable icon for a debuff you can remove
+    hotIcons       = true,   -- your heals over time, with timers
+    buffGlow       = true,   -- a soft pulse on the clickable icons
     -- small frames
     tot            = true,   -- target of target, right of the target frame
     focus          = true,   -- focus, where Blizzard's focus frame is (move it in Edit Mode)
     pet            = true,   -- pet, left of your own frame
+    rangeFade      = true,   -- small frames fade out of range, like the party frames
     -- access
     minimapButton  = false,  -- round minimap button (the addon compartment entry is always there)
     minimapAngle   = 200,    -- its spot around the minimap, in degrees
@@ -141,6 +150,10 @@ SlashCmdList.BETTERNATIVEFRAMES = function(msg)
     local cmd = strtrim((msg or ""):lower())
     if cmd == "demo" then
         if ns.ToggleDemo then ns.ToggleDemo() end
+    elseif cmd == "export" then
+        if ns.Profiles then ns.Profiles.ShowExport() end
+    elseif cmd == "import" then
+        if ns.Profiles then ns.Profiles.ShowImport() end
     elseif cmd == "setup" or cmd == "wizard" then
         if ns.OpenWizard then ns.OpenWizard() end
     elseif cmd == "debug" then
@@ -153,7 +166,7 @@ SlashCmdList.BETTERNATIVEFRAMES = function(msg)
     elseif cmd == "" or cmd == "options" or cmd == "config" then
         if ns.OpenOptions then ns.OpenOptions() end
     else
-        ns.Print("/bnf - options;  /bnf demo - preview every frame;  /bnf setup - the setup walkthrough;  /bnf debug")
+        ns.Print("/bnf - options;  /bnf demo - preview every frame;  /bnf setup - the setup walkthrough;  /bnf export, /bnf import - settings as text;  /bnf debug")
     end
 end
 

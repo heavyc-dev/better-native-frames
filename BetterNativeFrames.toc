@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Better Native Frames
-## Notes: Party and raid frames drawn like your own player frame: the same bars, rounded bronze outlines, gold names and class icons, with threat and dispel colors on the outline. Plus target of target, focus and pet frames in the same look.
+## Notes: Party and raid frames drawn like your own player frame: the same bars, rounded bronze outlines, gold names and class icons, with threat and dispel colors on the outline. Clickable icons for missing buffs and debuffs you can remove, your HoTs with timers, profiles per talent spec. Plus target of target, focus and pet frames in the same look.
 ## Author: Heavy C Dev
 ## X-License: MIT
 ## Version: @project-version@
@@ -12,8 +12,11 @@
 
 Core\Init.lua
 Core\EditMode.lua
+Core\Profiles.lua
 Frames\Look.lua
 Frames\Group.lua
+Frames\Buffs.lua
+Frames\Touches.lua
 Frames\Small.lua
 Frames\Demo.lua
 UI\Wizard.lua

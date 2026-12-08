@@ -108,6 +108,27 @@ local function EditModeChoice(key, name, choices, tooltip)
     Settings.CreateDropdown(category, setting, Options, tooltip)
 end
 
+-- a choice saved elsewhere (profiles): its own get / set, choices built when
+-- the list opens
+local function ProxyChoice(id, name, default, get, set, choices, tooltip)
+    local setting = Settings.RegisterProxySetting(category, "BNF_" .. id, Settings.VarType.String, name, default,
+        get, set)
+    local function Options()
+        local c = Settings.CreateControlTextContainer()
+        for _, ch in ipairs(choices()) do c:Add(ch[1], ch[2]) end
+        return c:GetData()
+    end
+    Settings.CreateDropdown(category, setting, Options, tooltip)
+end
+
+-- show values changed from outside the panel (profiles, Match my frame)
+local function Redisplay()
+    if SettingsPanel and SettingsPanel:IsShown() and SettingsPanel.DisplayCategory then
+        pcall(SettingsPanel.DisplayCategory, SettingsPanel, category)
+    end
+end
+O.Redisplay = Redisplay
+
 -------------------------------------------------------------------------------
 --  Apply the Edit Mode changes (saves your layout and reloads)
 -------------------------------------------------------------------------------
@@ -160,6 +181,28 @@ local function Build()
         { "auto", "In combat and on mouseover" },
         { "off", "Off" },
     }, "Mana, rage or energy as \"961 | 100%\" on the party frames' power bar.")
+    Check("deadLook", "Grey when dead or offline",
+        "Someone dead or offline gets a grey outline, a grey class crest and name. Blizzard's own \"Dead\" / \"Offline\" text stays.")
+    Check("groupIcons", "Leader and raid marker",
+        "A leader crown (assistant badge in raids) on the top-left corner, and the raid marker on the top edge, as on the target frame. Role icons, ready checks, summons and resurrections are Blizzard's own and stay as they are.")
+    Check("healBars", "Incoming heals like your own frame",
+        "Heals on the way are drawn in the bar texture, in your own frame's colors, instead of flat. Show them at all with Blizzard's \"Display Incoming Heals\" (Options > Interface > Raid Frames). Turning off needs a reload.")
+    if ToggleClickBindingFrame then
+        Button("Click casting", "Open", function() ToggleClickBindingFrame() end,
+            "Blizzard's own click casting (the spellbook's Click Casting button) works on every frame here: the party and raid frames, target of target, focus and pet.")
+    end
+
+    Header("Buff icons")
+    Choice("buffIcons", "Buffs", {
+        { "missing", "Missing ones I can cast (click to cast)" },
+        { "yours", "Mine on them, with timers" },
+        { "off", "Off" },
+    }, "Missing: an icon for each of your buffs someone is missing (Fortitude, Mark of the Wild, Arcane Intellect...), click it to cast. Gone once they have it. Mine: the buffs you've put on them, with timers, in combat too.")
+    Check("dispelIcons", "Debuffs I can remove (click to dispel)",
+        "An icon for a debuff you can remove, in its type's color; click it to cast your dispel on them.")
+    Check("hotIcons", "My heals over time",
+        "Your Rejuvenation, Regrowth, Renew or Power Word: Shield on them, with timers. In \"Mine on them\" they're among your buffs already.")
+    Check("buffGlow", "Pulse on the clickable icons", "A soft gold pulse (dispels: in the debuff's color) so they catch your eye.")
 
     Header("Size & layout (saved in Edit Mode)")
     EditModeCheck("raidStyle", "Raid-style party frames",
@@ -172,9 +215,7 @@ local function Build()
         O.SetPending("partyW", w)
         O.SetPending("partyH", h)
         ns.Print("Party size %dx%d, to match your own frame's bars. Apply to keep it.", w, h)
-        if SettingsPanel and SettingsPanel:IsShown() and SettingsPanel.DisplayCategory then
-            pcall(SettingsPanel.DisplayCategory, SettingsPanel, category) -- show the new values
-        end
+        Redisplay()
     end, "Sets the party size so the bars are as wide and tall as your own frame's.")
     EditModeSlider("raidW", "Raid width", L.minW, L.maxW, 2, 72)
     EditModeSlider("raidH", "Raid height", L.minH, L.maxH, 2, 36)
@@ -191,6 +232,37 @@ local function Build()
     Check("tot", "Target of target", "Who your target is targeting, right of the target frame. Click it to target them. Replaces Blizzard's small one.")
     Check("focus", "Focus", "Your focus where Blizzard's focus frame is (move it in Edit Mode), with its cast bar on top. Replaces Blizzard's focus frame.")
     Check("pet", "Pet", "Your pet, left of your own frame. Replaces Blizzard's pet frame.")
+    Check("rangeFade", "Fade out of range",
+        "Small frames fade when the unit is out of range, as Blizzard fades the party and raid frames. The game can tell for your group and pets; anyone else stays solid.")
+
+    local P = ns.Profiles
+    if P then
+        Header("Profiles")
+        local function Names(withNone)
+            local list = {}
+            if withNone then list[1] = { "", "(keep the active one)" } end
+            for _, n in ipairs(P.Names()) do list[#list + 1] = { n, n } end
+            return list
+        end
+        ProxyChoice("profile", "Profile", P.DEFAULT,
+            function() return P.Active() end,
+            function(v) if v ~= P.Active() then P.Use(v) Redisplay() end end,
+            function() return Names(false) end,
+            "Every setting on this page except size & layout (those are your Edit Mode layout's). Profiles are shared by all your characters; each remembers its own.")
+        Button("New profile", "New", function() P.ShowNew() end, "A new profile, starting as a copy of your current settings.")
+        Button("Delete profile", "Delete", function() P.ShowDelete() end, "Deletes the active profile (not Default).")
+        for g = 1, 2 do
+            ProxyChoice("spec" .. g, ("Talent spec %d uses"):format(g), "",
+                function() return P.SpecProfile(g) or "" end,
+                function(v) P.SetSpecProfile(g, v) Redisplay() end,
+                function() return Names(true) end,
+                "With dual talent specs: switching spec switches to this profile.")
+        end
+        Button("Export settings", "Export", function() P.ShowExport() end,
+            "Your settings and size & layout as one line of text, to keep or share. Same as /bnf export.")
+        Button("Import settings", "Import", function() P.ShowImport() end,
+            "Paste a line from Export. Size & layout wait for Apply above. Same as /bnf import.")
+    end
 
     Header("Access")
     Check("minimapButton", "Minimap button",

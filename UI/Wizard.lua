@@ -104,7 +104,7 @@ local STEPS = {
     {
         title = "Welcome",
         build = function(p)
-            Text(p, "Better Native Frames draws your party and raid frames like your own player frame: the same bars, rounded bronze outlines and gold names. Plus small frames for your target's target, focus and pet.", nil, 0)
+            Text(p, "Better Native Frames draws your party and raid frames like your own player frame: the same bars, rounded bronze outlines and gold names, with clickable icons for missing buffs and debuffs you can remove. Plus small frames for your target's target, focus and pet.", nil, 0)
             Text(p, "This walkthrough takes a minute. Every step shows on the demo around your screen. You can change anything later in Options > AddOns, or with /bnf.", "GameFontNormal", -90)
         end,
     },
@@ -143,6 +143,20 @@ local STEPS = {
             Text(p, "The outline around each frame can tell you things at a glance:", "GameFontNormal", 0)
             Check(p, -24, "A debuff you can remove (in its type's color)", function() return ns.db.dispel end, function(v) Set("dispel", v) end)
             Check(p, -52, "Threat (yellow about to pull, red has aggro)", function() return ns.db.threat end, function(v) Set("threat", v) end)
+        end,
+    },
+    {
+        title = "Buff icons",
+        build = function(p)
+            Text(p, "Your buffs on the party and raid frames:", "GameFontNormal", 0)
+            Radio(p, -22, {
+                { "missing", "Only the missing ones I can cast (click to cast)" },
+                { "yours", "Mine on them, with timers" },
+                { "off", "None" },
+            }, function() return ns.db.buffIcons end, function(v) Set("buffIcons", v) end)
+            Text(p, "Also:", "GameFontNormal", -104)
+            Check(p, -126, "Debuffs I can remove (click to dispel)", function() return ns.db.dispelIcons end, function(v) Set("dispelIcons", v) end)
+            Check(p, -154, "My heals over time, with timers", function() return ns.db.hotIcons end, function(v) Set("hotIcons", v) end)
         end,
     },
     {

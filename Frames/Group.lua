@@ -85,6 +85,16 @@ end
 
 local function UnitOf(f) return f.displayedUnit or f.unit end
 
+-- dead, a ghost, or offline (never a hidden value: those read as "no")
+function G.Gone(unit)
+    if not (unit and UnitExists(unit)) then return false end
+    local okC, on = pcall(UnitIsConnected, unit)
+    if okC and not isSecret(on) and on == false then return true end
+    local okD, dead = pcall(UnitIsDeadOrGhost, unit)
+    return okD and not isSecret(dead) and dead == true
+end
+local GONE = { 0.35, 0.35, 0.35 } -- the outline of someone dead or offline
+
 -------------------------------------------------------------------------------
 --  Outline color: dispel, else threat, else bronze
 -------------------------------------------------------------------------------
@@ -124,6 +134,11 @@ function G.UpdateOutline(f)
     local unit = UnitOf(f)
     if not (unit and UnitExists(unit)) then
         L.SetEdgeColor(f)
+        return
+    end
+    if ns.db.deadLook and G.Gone(unit) then
+        if f.aggroHighlight then f.aggroHighlight:SetAlpha(0) end
+        L.SetEdgeColor(f, GONE[1], GONE[2], GONE[3])
         return
     end
     local okD, dc = pcall(DispelOf, unit)
@@ -203,7 +218,16 @@ function G.UpdateStrip(f)
         local ok, _, token = pcall(UnitClass, unit)
         if ok and not isSecret(token) then class = token end
     end
-    L.ShowClass(L.ClassIcon(f), class)
+    local c = L.ClassIcon(f)
+    L.ShowClass(c, class)
+    -- dead / offline: a grey crest and name
+    local gone = ns.db.deadLook and exists and G.Gone(unit)
+    c.tex:SetDesaturated(gone and true or false)
+    c:SetAlpha(gone and 0.6 or 1)
+    if f.name then
+        if gone then f.name:SetTextColor(0.5, 0.5, 0.5) else f.name:SetTextColor(L.GOLD[1], L.GOLD[2], L.GOLD[3]) end
+    end
+    f.__bnfGone = gone
     local b = L.Level(f)
     if exists then L.ShowLevel(b, unit) else b:Hide() end
 end
@@ -225,6 +249,10 @@ local function Skin(f)
     end
     L.Decorate(f, m)
     L.PlaceBars(f, f.healthBar, f.powerBar, m)
+    if ns.Touches then
+        ns.Touches.StyleHeals(f)
+        ns.Touches.UpdateBadges(f)
+    end
     G.UpdateOutline(f)
     if st ~= L.PARTY then return end -- raid: name and role stay where the game puts them
 
@@ -288,7 +316,11 @@ end
 
 local function OnName(f)
     if ns.db.party and G.IsParty(f) and f.name then
-        f.name:SetTextColor(L.GOLD[1], L.GOLD[2], L.GOLD[3])
+        if ns.db.deadLook and G.Gone(UnitOf(f)) then
+            f.name:SetTextColor(0.5, 0.5, 0.5)
+        else
+            f.name:SetTextColor(L.GOLD[1], L.GOLD[2], L.GOLD[3])
+        end
     end
 end
 
@@ -349,13 +381,21 @@ local function InstallHooks()
             return
         end
         if not (unit == "player" or unit:match("^party%d$") or unit:match("^raid%d+$")) then return end
-        if event == "UNIT_HEALTH" and not UnitIsDeadOrGhost(unit) then return end -- only deaths matter here
+        local health = event == "UNIT_HEALTH" -- only dying and coming back matter here
         local outline = event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_AURA"
         local strip = event == "UNIT_LEVEL" or event == "UNIT_CONNECTION"
         for _, f in ipairs(G.AllStyled()) do
             local u = UnitOf(f)
             if u and (u == unit or UnitIsUnit(u, unit)) then
-                if outline then
+                if health then
+                    local gone = ns.db.deadLook and G.Gone(u) or false
+                    if gone ~= (f.__bnfGone or false) then
+                        f.__bnfGone = gone
+                        ns.Try("outline", G.UpdateOutline, f)
+                        ns.Try("strip", G.UpdateStrip, f)
+                        ns.Try("power", G.UpdatePower, f)
+                    end
+                elseif outline then
                     ns.Try("outline", G.UpdateOutline, f)
                 elseif strip then
                     ns.Try("strip", G.UpdateStrip, f)
@@ -377,10 +417,12 @@ end)
 -- an option changed: turning a look on works straight away; off needs a
 -- reload to give Blizzard's own look back
 G.wasOn = {}
-ns.OnLogin(function() G.wasOn = { party = ns.db.party, raid = ns.db.raid } end)
+ns.OnLogin(function() G.wasOn = { party = ns.db.party, raid = ns.db.raid, healBars = ns.db.healBars } end)
 ns.OnRefresh(function()
     if ns.db.party or ns.db.raid then InstallHooks() end
-    if (G.wasOn.party and not ns.db.party) or (G.wasOn.raid and not ns.db.raid) then
+    if (G.wasOn.party and not ns.db.party) or (G.wasOn.raid and not ns.db.raid)
+        or (G.wasOn.healBars and not ns.db.healBars) then
+        G.wasOn = { party = ns.db.party, raid = ns.db.raid, healBars = ns.db.healBars }
         ns.AskReload("Blizzard's own look comes back after a reload.")
     end
     G.Queue()

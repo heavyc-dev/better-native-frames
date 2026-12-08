@@ -3,8 +3,8 @@
 --  setup walkthrough)
 --
 --  Every look where it goes, without a group: the party (you and four made-up
---  teammates, one with threat, one with a debuff you can remove), two raid
---  groups, and the small frames. Plain frames, nothing clickable; gone when
+--  teammates, one with threat, one with a debuff you can remove, buff and
+--  HoT icons), two raid groups (one teammate dead), and the small frames. Plain frames, nothing clickable; gone when
 --  combat starts. Sizes and layout come from the options as you change them
 --  (before they're applied), so it's a live preview.
 -------------------------------------------------------------------------------
@@ -14,10 +14,10 @@ local L = ns.Look
 local Abbrev = AbbreviateNumbers or tostring
 
 local SAMPLES = {
-    { class = "WARRIOR", level = 60, health = 0.86, power = 0.35, threat = 3 },
+    { class = "WARRIOR", level = 60, health = 0.86, power = 0.35, threat = 3, marker = 8, missing = true, hots = true },
     { class = "PRIEST",  level = 60, health = 1.00, power = 0.72 },
-    { class = "MAGE",    level = 59, health = 0.54, power = 0.90, threat = 1 },
-    { class = "ROGUE",   level = 58, health = 0.23, power = 1.00, dispel = "Poison" },
+    { class = "MAGE",    level = 59, health = 0.54, power = 0.90, threat = 1, missing = true },
+    { class = "ROGUE",   level = 58, health = 0.23, power = 1.00, dispel = "Poison", hots = true },
 }
 local RAID_CLASSES = { "WARRIOR", "PRIEST", "MAGE", "ROGUE", "DRUID", "PALADIN", "HUNTER", "WARLOCK",
     "SHAMAN", "WARRIOR" }
@@ -51,16 +51,40 @@ local function MockBars(parent, s, w, h, st)
     local c = L.ClassColor(s.class)
     if c then hb:SetStatusBarColor(c.r, c.g, c.b) end
     pb:SetStatusBarColor(L.PowerColor(TokenFor(s.class)))
-    if s.dispel and ns.db.dispel and ns.Group.DISPEL[s.dispel] then
+    if s.dead and ns.db.deadLook then
+        L.SetEdgeColor(f, 0.35, 0.35, 0.35)
+    elseif s.dispel and ns.db.dispel and ns.Group.DISPEL[s.dispel] then
         L.SetEdgeColor(f, unpack(ns.Group.DISPEL[s.dispel]))
     elseif s.threat and ns.db.threat and GetThreatStatusColor then
         L.SetEdgeColor(f, GetThreatStatusColor(s.threat))
     end
+    -- leader crown, raid marker
+    if ns.db.groupIcons then
+        if s.leader then
+            local t = f:CreateTexture(nil, "OVERLAY", nil, 7)
+            local sz = st == L.RAID and 10 or 12
+            t:SetSize(sz, sz)
+            t:SetPoint("CENTER", f, "TOPLEFT", st.edge + 2, -(st.edge + 1))
+            t:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
+        end
+        if s.marker then
+            local holder = CreateFrame("Frame", nil, f)
+            holder:SetAllPoints(f)
+            holder:SetFrameLevel(f:GetFrameLevel() + 9)
+            local t = holder:CreateTexture(nil, "OVERLAY")
+            local sz = st == L.RAID and 12 or 16
+            t:SetSize(sz, sz)
+            t:SetPoint("CENTER", f, "TOP", 0, -st.edge)
+            t:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+            if SetRaidTargetIconTexture then pcall(SetRaidTargetIconTexture, t, s.marker) end
+        end
+    end
     return f, m, hb, pb
 end
 
-local function MockParty(parent, s, w, h)
+local function MockParty(parent, s, w, h, inRow)
     local f, m, hb, pb = MockBars(parent, s, w, h, L.PARTY)
+    if ns.Buffs then ns.Try("demo buffs", ns.Buffs.Sample, f, hb, s, false, inRow) end
     local name = f:CreateFontString(nil, "OVERLAY")
     L.StyleName(name, f, nil, m)
     name:SetText(s.name or ClassName(s.class))
@@ -82,12 +106,20 @@ local function MockParty(parent, s, w, h)
 end
 
 local function MockRaid(parent, s, w, h)
-    local f = MockBars(parent, s, w, h, L.RAID)
+    local f, _, hb = MockBars(parent, s, w, h, L.RAID)
+    if ns.Buffs and not s.dead then ns.Try("demo buffs", ns.Buffs.Sample, f, hb, s, true) end
     local name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     name:SetPoint("TOPLEFT", f, "TOPLEFT", L.RAID.edge + 2, -(L.RAID.edge + 1))
     name:SetPoint("RIGHT", f, "RIGHT", -(L.RAID.edge + 2), 0)
     name:SetJustifyH("LEFT")
     name:SetText(ClassName(s.class))
+    if s.dead then
+        hb:SetValue(0)
+        name:SetTextColor(0.5, 0.5, 0.5)
+        local d = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        d:SetPoint("CENTER", hb, "CENTER", 0, -3)
+        d:SetText(DEAD or "Dead")
+    end
     return f
 end
 
@@ -108,13 +140,13 @@ local function BuildParty(p, v)
     local _, myClass = UnitClass("player")
     local list = { {
         class = myClass, level = UnitLevel("player"), health = 1, power = 0.8,
-        name = UnitName("player"), maxHealth = UnitHealthMax("player"),
+        name = UnitName("player"), maxHealth = UnitHealthMax("player"), leader = true,
     } }
     for _, s in ipairs(SAMPLES) do list[#list + 1] = s end
     local w, h = v.partyW, v.partyH
     local box = CreateFrame("Frame", nil, p)
     for i, s in ipairs(list) do
-        local ok, f = pcall(MockParty, box, s, w, h)
+        local ok, f = pcall(MockParty, box, s, w, h, v.horizontal and true or false)
         if ok and f then
             if v.horizontal then
                 f:SetPoint("TOPLEFT", box, "TOPLEFT", (i - 1) * w, 0)
@@ -140,7 +172,9 @@ local function BuildRaid(p, v)
     local box = CreateFrame("Frame", nil, p)
     for i, class in ipairs(RAID_CLASSES) do
         local s = { class = class, health = ({ 1, 0.9, 0.62, 0.35, 1 })[(i - 1) % 5 + 1], power = 0.7,
-            threat = (i == 1) and 3 or nil, dispel = (i == 6) and "Magic" or nil }
+            threat = (i == 1) and 3 or nil, dispel = (i == 6) and "Magic" or nil,
+            hots = i == 2 or i == 7, missing = i == 3, dead = i == 9, marker = (i == 1) and 8 or nil,
+            leader = i == 1 }
         local ok, f = pcall(MockRaid, box, s, w, h)
         if ok and f then
             local slot, group = (i - 1) % perRow, math.floor((i - 1) / perRow)
