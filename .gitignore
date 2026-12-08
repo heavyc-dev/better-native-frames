@@ -1,0 +1,6 @@
+.claude/
+.env
+*.zip
+.release/
+__pycache__/
+*.pyc

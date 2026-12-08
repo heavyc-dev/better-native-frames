@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Better Native Frames
+## Notes: Party and raid frames drawn like your own player frame: the same bars, rounded bronze outlines, gold names and class icons, with threat and dispel colors on the outline. Plus target of target, focus and pet frames in the same look.
+## Author: Heavy C Dev
+## X-License: MIT
+## Version: @project-version@
+## SavedVariables: BetterNativeFramesDB
+## IconTexture: Interface\Icons\Spell_Holy_PrayerOfHealing
+## AddonCompartmentFunc: BetterNativeFrames_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: BetterNativeFrames_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: BetterNativeFrames_OnCompartmentLeave
+
+Core\Init.lua
+Core\EditMode.lua
+Frames\Look.lua
+Frames\Group.lua
+Frames\Small.lua
+Frames\Demo.lua
+UI\Wizard.lua
+UI\Options.lua
+UI\Minimap.lua
