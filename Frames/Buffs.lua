@@ -932,7 +932,7 @@ local function OnBuffCast(spell)
     for _, hh in pairs(holders) do
         if hh.combat then
             local ok, name = pcall(UnitName, hh.unit)
-            if ok and name and not isSecret(name) then
+            if ok and not isSecret(name) and name then
                 names[hh] = name
                 if name == target then targetSub = hh.sub end
             end
@@ -988,9 +988,9 @@ local function ClickLanded(id)
     if not c then return end
     if GetTime() - c.at > CLICK_WINDOW then clicked = nil return end
     -- a spell that can be read and isn't this slot's: something else you cast
-    if id and not isSecret(id) then
+    if not isSecret(id) and id then
         local ok, name = pcall(C_Spell.GetSpellName, id)
-        if ok and name and not isSecret(name) and name ~= c.slot.cast
+        if ok and not isSecret(name) and name and name ~= c.slot.cast
             and not (c.slot.buff.names and c.slot.buff.names[name]) then
             return
         end
@@ -1171,7 +1171,7 @@ local function PlainTimers(mode)
                     f:SetSize(size, size)
                     f.tex:SetTexture(aura.icon)
                     local dur, exp = aura.duration, aura.expirationTime
-                    if dur and exp and not isSecret(dur) and not isSecret(exp) and dur > 0 then
+                    if not isSecret(dur) and not isSecret(exp) and dur and exp and dur > 0 then
                         f.cd:SetCooldown(exp - dur, dur)
                     else
                         f.cd:Clear()

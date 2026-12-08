@@ -147,8 +147,9 @@ G.stats = { threatRead = 0, threatHidden = 0, dispelHidden = 0 }
 -- 0-3, or nil when the game keeps it from addons right now
 local function ThreatOf(unit)
     local ok, st = pcall(UnitThreatSituation, unit)
-    if not ok or st == nil then return 0 end
+    if not ok then return 0 end
     if isSecret(st) then return nil end
+    if st == nil then return 0 end
     return st
 end
 

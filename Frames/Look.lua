@@ -195,7 +195,8 @@ function L.ShowLevel(b, unit)
     local t = b.text
     if not ns.db.levels then b:Hide() return end
     local ok, lvl = pcall(UnitLevel, unit)
-    if not ok or lvl == nil then b:Hide() return end
+    if not ok then b:Hide() return end
+    if not isSecret(lvl) and lvl == nil then b:Hide() return end
     if isSecret(lvl) then
         pcall(t.SetFormattedText, t, "%d", lvl)
         t:SetTextColor(L.GOLD[1], L.GOLD[2], L.GOLD[3])

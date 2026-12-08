@@ -87,7 +87,7 @@ local function Update(f)
         if ok and not isSecret(token) then class = token end
     end
     local cc = L.ClassColor(class)
-    if okD and dead and not isSecret(dead) then
+    if okD and not isSecret(dead) and dead then
         hb:SetStatusBarColor(0.5, 0.5, 0.5)
     elseif cc then
         hb:SetStatusBarColor(cc.r, cc.g, cc.b)
@@ -111,7 +111,7 @@ local function Update(f)
     local alpha = 1
     if ns.db.rangeFade and UnitInRange then
         local ok, inRange, checked = pcall(UnitInRange, unit)
-        if ok and checked and not isSecret(checked) and not isSecret(inRange) and not inRange then alpha = 0.55 end
+        if ok and not isSecret(checked) and not isSecret(inRange) and checked and not inRange then alpha = 0.55 end
     end
     f:SetAlpha(alpha)
 end

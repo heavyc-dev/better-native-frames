@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Fixed an error on the small frames (range fade) in combat, and the same
+  hidden-value mistake in four other places: the game's hidden combat values
+  are now checked before they are tested, never after
+
 ## 0.3.0
 
 - Group buffs: when 3 or more in one party (a raid's subgroup) are missing
