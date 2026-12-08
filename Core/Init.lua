@@ -7,6 +7,13 @@ local ADDON, ns = ...
 
 ns.NAME = "Better Native Frames"
 
+-- the version the packager writes into the toc; "dev" when run from the source
+do
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local v = get and get(ADDON, "Version")
+    ns.VERSION = (type(v) == "string" and v ~= "" and not v:find("^@")) and v or "dev"
+end
+
 function ns.Print(msg, ...)
     print("|cffffd200" .. ns.NAME .. "|r: " .. string.format(msg, ...))
 end
@@ -158,7 +165,7 @@ SlashCmdList.BETTERNATIVEFRAMES = function(msg)
         if ns.OpenWizard then ns.OpenWizard() end
     elseif cmd == "debug" then
         ns.db.debug = not ns.db.debug
-        ns.Print("debug messages %s", ns.db.debug and "on" or "off")
+        ns.Print("%s - debug messages %s", ns.VERSION, ns.db.debug and "on" or "off")
         if ns.Stats then
             for _, line in ipairs(ns.Stats()) do print("  " .. line) end
         end

@@ -11,6 +11,10 @@
 - Reset to defaults (options > Profiles)
 - What your class gets from the buff icons: in the Buffs tooltip and the
   walkthrough
+- A note in chat (once) when another addon also changes Blizzard's party
+  and raid frames, or replaces them with its own; listed in /bnf debug
+- /bnf debug shows the version
+- Shorter description in the addon list
 
 ## 0.2.0
 

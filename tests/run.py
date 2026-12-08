@@ -240,7 +240,11 @@ C_Spell = {
     GetSpellTexture = function() return 136000 end,
     GetSpellInfo = function() return nil end,
 }
-C_AddOns = { IsAddOnLoaded = function() return true end, LoadAddOn = function() end }
+C_AddOns = {
+    IsAddOnLoaded = function(name) return name == "Blizzard_AuraContainer" or name == "RaidFrameSettings" end,
+    LoadAddOn = function() end,
+    GetAddOnMetadata = function() return "@project-version@" end,
+}
 C_SpecializationInfo = { GetActiveSpecGroup = function() return SPEC or 1 end }
 """
 
@@ -329,6 +333,11 @@ return function(fireLoaded, fireLogin)
     FIRE("UNIT_AURA", "party1")
     FIRE("GROUP_ROSTER_UPDATE")
     FIRE("UNIT_HEALTH", "party1")
+    assert(ns.VERSION == "dev", "unpackaged version shows as " .. tostring(ns.VERSION))
+    local changes = ns.FindConflicts()
+    assert(#changes == 1 and changes[1] == "RaidFrameSettings", "conflict not found")
+    assert(ns.db.conflictsSeen, "conflict not remembered")
+    try("debug", SlashCmdList.BETTERNATIVEFRAMES, "debug")
     try("slash", SlashCmdList.BETTERNATIVEFRAMES, "help")
     try("stats", ns.Stats)
     return #ns.errorOrder == 0 or table.concat(ns.errorOrder, "; ")
@@ -375,4 +384,4 @@ if failures:
     for f in failures:
         print("  " + f)
     sys.exit(1)
-print(f"ok: {len(sources)} files parse, toc complete, load + login + options + demo + walkthrough + buff icons + combat + profiles + import/export + reset + preset copy + apply run clean")
+print(f"ok: {len(sources)} files parse, toc complete, load + login + options + demo + walkthrough + buff icons + combat + profiles + import/export + reset + preset copy + conflicts + apply run clean")
