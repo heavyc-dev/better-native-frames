@@ -64,6 +64,16 @@ local function Check(key, name, tooltip)
     return setting
 end
 
+-- a number saved in BetterNativeFramesDB
+local function Slider(key, name, lo, hi, step, tooltip)
+    local setting = Settings.RegisterAddOnSetting(category, "BNF_" .. key, key, ns.db, Settings.VarType.Number,
+        name, ns.defaults[key])
+    setting:SetValueChangedCallback(function() ns.Refresh() end)
+    local opts = Settings.CreateSliderOptions(lo, hi, step)
+    if MinimalSliderWithSteppersMixin then opts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right) end
+    Settings.CreateSlider(category, setting, opts, tooltip)
+end
+
 local function Choice(key, name, choices, tooltip)
     local setting = Settings.RegisterAddOnSetting(category, "BNF_" .. key, key, ns.db, Settings.VarType.String,
         name, ns.defaults[key])
@@ -202,6 +212,8 @@ local function Build()
         "An icon for a debuff you can remove, in its type's color; click it to cast your dispel on them.")
     Check("hotIcons", "My heals over time",
         "Your Rejuvenation, Regrowth, Renew or Power Word: Shield on them, with timers. In \"Mine on them\" they're among your buffs already.")
+    Check("groupBuffs", "Group version when several need it",
+        "When 3 or more in one party are missing the same buff, their icons cast the group version instead (Gift of the Wild, Prayer of Fortitude, Prayer of Spirit, Arcane Brilliance), if you know it and have its reagent.")
     Check("buffGlow", "Pulse on the clickable icons", "A soft gold pulse (dispels: in the debuff's color) so they catch your eye.")
 
     Header("Size & layout (saved in Edit Mode)")
@@ -232,6 +244,11 @@ local function Build()
     Check("tot", "Target of target", "Who your target is targeting, right of the target frame. Click it to target them. Replaces Blizzard's small one.")
     Check("focus", "Focus", "Your focus where Blizzard's focus frame is (move it in Edit Mode), with its cast bar on top. Replaces Blizzard's focus frame.")
     Check("pet", "Pet", "Your pet, left of your own frame. Replaces Blizzard's pet frame.")
+    local NUDGE = "Moves it from its spot beside the frame, in UI units. 0 is where it goes by default."
+    Slider("totX", "Target of target: left / right", -200, 200, 1, NUDGE)
+    Slider("totY", "Target of target: down / up", -200, 200, 1, NUDGE)
+    Slider("petX", "Pet: left / right", -200, 200, 1, NUDGE)
+    Slider("petY", "Pet: down / up", -200, 200, 1, NUDGE)
     Check("rangeFade", "Fade out of range",
         "Small frames fade when the unit is out of range, as Blizzard fades the party and raid frames. The game can tell for your group and pets; anyone else stays solid.")
 

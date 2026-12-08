@@ -42,15 +42,17 @@ local MANA_CLASSES = {
 -- ids: every spell that satisfies the buff (matched by name, so all ranks
 -- count). cast: what the icon casts, best first (the first one you know); by
 -- default the first id. castMana: what mana users get instead (Blessings).
--- weapon: a temporary weapon enchant on you instead of an aura.
+-- group: the version for a whole party, cast when several in one need it.
+-- weapon: a temporary enchant on that weapon slot of yours instead of an
+-- aura; poison: put on from an item in your bags (rogues).
 -- who: all | mana | tank (and you) | self (only you)
 local BUFFS = {
-    DRUID   = { { ids = { 1126, 21849 }, who = "all" },                     -- Mark / Gift of the Wild
+    DRUID   = { { ids = { 1126, 21849 }, group = { 21849 }, who = "all" },  -- Mark / Gift of the Wild
                 { ids = { 467 }, who = "tank" } },                          -- Thorns: the tank and you
-    PRIEST  = { { ids = { 1243, 21562 }, who = "all" },                     -- Fortitude / Prayer of Fortitude
-                { ids = { 14752, 27681 }, who = "mana" },                   -- Divine Spirit / Prayer of Spirit
+    PRIEST  = { { ids = { 1243, 21562 }, group = { 21562 }, who = "all" },  -- Fortitude / Prayer of Fortitude
+                { ids = { 14752, 27681 }, group = { 27681 }, who = "mana" }, -- Divine Spirit / Prayer of Spirit
                 { ids = { 588 }, who = "self" } },                          -- Inner Fire
-    MAGE    = { { ids = { 1459, 23028 }, who = "mana" },                    -- Arcane Intellect / Brilliance
+    MAGE    = { { ids = { 1459, 23028 }, group = { 23028 }, who = "mana" }, -- Arcane Intellect / Brilliance
                 { ids = { 168, 7302, 6117 }, cast = { 6117, 7302, 168 }, who = "self" } }, -- Mage / Ice / Frost Armor
     WARLOCK = { { ids = { 687, 706 }, cast = { 706, 687 }, who = "self" } },  -- Demon Armor / Demon Skin
     PALADIN = { { ids = { 19740, 19742, 20217, 1038, 19977, 20911,          -- any Blessing (and Greater ones)
@@ -59,12 +61,25 @@ local BUFFS = {
                 { ids = { 465, 7294, 19746, 19876, 19888, 19891, 20218 },   -- any Aura
                   cast = { 465 }, who = "self" } },                         -- Devotion Aura
     SHAMAN  = { { ids = { 324 }, who = "self" },                            -- Lightning Shield
-                { weapon = true, cast = { 8232, 8024, 8033, 8017 }, who = "self" } }, -- weapon imbues
+                { weapon = 16, cast = { 8232, 8024, 8033, 8017 }, who = "self" } }, -- weapon imbues
     HUNTER  = { { ids = { 13165, 13163, 5118, 13159, 20043, 13161 },        -- any Aspect
                   cast = { 13165, 13163 }, who = "self" },                  -- Hawk, else Monkey
                 { ids = { 19506 }, who = "self" } },                        -- Trueshot Aura
     WARRIOR = { { ids = { 6673 }, who = "self" } },                         -- Battle Shout
+    ROGUE   = { { weapon = 16, poison = true, who = "self" },               -- a poison on each weapon
+                { weapon = 17, poison = true, who = "self" } },
 }
+
+-- several in one party missing a buff with a group version: cast that
+local GROUP_AT = 3
+
+-- poisons by item id, best first: Instant on the main hand, Deadly on the
+-- off hand, then whatever else you carry
+local INSTANT = { 8928, 8927, 8926, 6950, 6949, 6947 }
+local DEADLY = { 20844, 8985, 8984, 2893, 2892 }
+local OTHER_POISONS = { 10922, 10921, 10920, 10918, 3776, 3775, 9186, 6951, 5237 }
+local POISON_ICON = "Interface\\Icons\\Ability_Poisons"
+local POISON_SKILL = 2842
 
 -- debuff type -> your spells that remove it, best first
 local DISPELS = {
@@ -98,7 +113,7 @@ local CLASS_NOTE = {
     HUNTER  = "An Aspect and Trueshot Aura on you.",
     WARLOCK = "Demon Armor on you.",
     WARRIOR = "Battle Shout on you.",
-    ROGUE   = "Nothing to remind you of: poisons are items, not spells.",
+    ROGUE   = "A poison on each weapon: click to put on the best one in your bags.",
 }
 
 function B.ClassNote()
@@ -135,7 +150,14 @@ local function Resolve()
     end
     myBuffs = {}
     for _, b in ipairs(BUFFS[CLASS] or {}) do
-        local id = FirstKnown(b.cast or { b.ids[1] })
+        if b.poison then
+            -- poisons come at level 20
+            if Known(POISON_SKILL) or (UnitLevel("player") or 0) >= 20 then
+                myBuffs[#myBuffs + 1] = { poison = true, weapon = b.weapon, who = "self", names = {},
+                    icon = POISON_ICON, key = "poison" .. b.weapon }
+            end
+        end
+        local id = not b.poison and FirstKnown(b.cast or { b.ids[1] })
         if id then
             local names = {}
             for _, aid in ipairs(b.ids or {}) do
@@ -153,6 +175,13 @@ local function Resolve()
                 entry.manaIcon = C_Spell.GetSpellTexture(manaID)
                 entry.manaCast = C_Spell.GetSpellName(manaID)
             end
+            local groupID = b.group and FirstKnown(b.group)
+            if groupID then
+                entry.groupID = groupID
+                entry.groupIcon = C_Spell.GetSpellTexture(groupID)
+                entry.groupCast = C_Spell.GetSpellName(groupID)
+            end
+            entry.key = entry.cast
             myBuffs[#myBuffs + 1] = entry
         end
     end
@@ -244,27 +273,131 @@ end
 -- slots start from this
 local lastHad = {}
 
+-- itemID, type, subtype, equip spot, icon, class id (errors when missing)
+local function ItemInfo(id)
+    local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    return fn(id)
+end
+
+-- a weapon in that slot of yours (the off hand: a weapon, not a shield)
+local function WeaponIn(slot)
+    local id = GetInventoryItemID and GetInventoryItemID("player", slot)
+    if not id then return false end
+    if slot == 16 then return true end
+    local ok, _, _, _, _, _, classID = pcall(ItemInfo, id)
+    return ok and classID == 2
+end
+
+local function WeaponMissing(slot)
+    if not (GetWeaponEnchantInfo and WeaponIn(slot)) then return false end
+    local ok, hasMain, _, _, _, hasOff = pcall(GetWeaponEnchantInfo)
+    if not ok then return false end
+    if slot == 17 then return not hasOff end
+    return not hasMain
+end
+
 local function Missing(unit, b, tankAssigned)
     if b.weapon then
-        if not UnitIsUnit(unit, "player") or not GetWeaponEnchantInfo then return false end
-        return not GetWeaponEnchantInfo()
+        if not UnitIsUnit(unit, "player") then return false end
+        return WeaponMissing(b.weapon)
     end
     if not Wants(unit, b.who, tankAssigned) then return false end
     local has = HasBuff(unit, b.names)
     if has ~= nil and b.cast then
         lastHad[unit] = lastHad[unit] or {}
-        lastHad[unit][b.cast] = has
+        lastHad[unit][b.key] = has
     end
     return has == false
 end
 
--- what the icon casts on unit: the mana version for mana users (Wisdom)
-local function CastFor(unit, b)
+local function BestPoison(slot)
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not count then return nil end
+    local lists = slot == 17 and { DEADLY, INSTANT, OTHER_POISONS } or { INSTANT, DEADLY, OTHER_POISONS }
+    for _, list in ipairs(lists) do
+        for _, id in ipairs(list) do
+            local ok, n = pcall(count, id)
+            if ok and type(n) == "number" and n > 0 then return id end
+        end
+    end
+end
+
+-- What an icon does: { spell, spellID, icon } to cast on its unit, or
+-- { macro, itemID, icon } (a poison onto a weapon), or { none, icon } (no
+-- poison in your bags). The group version when `group`, the mana version for
+-- mana users (Wisdom).
+local function ActionFor(unit, b, group)
+    if b.poison then
+        local id = BestPoison(b.weapon)
+        if not id then return { none = true, icon = POISON_ICON } end
+        local ok, _, _, _, _, icon = pcall(ItemInfo, id)
+        return { macro = ("/use item:%d\n/use %d"):format(id, b.weapon), itemID = id,
+            icon = (ok and icon) or POISON_ICON }
+    end
+    if group and b.groupID then
+        return { spell = b.groupCast, spellID = b.groupID, icon = b.groupIcon }
+    end
     if b.manaID then
         local _, class = UnitClass(unit)
-        if MANA_CLASSES[class] then return b.manaCast, b.manaIcon, b.manaID end
+        if MANA_CLASSES[class] then return { spell = b.manaCast, spellID = b.manaID, icon = b.manaIcon } end
     end
-    return b.cast, b.icon, b.spellID
+    return { spell = b.cast, spellID = b.spellID, icon = b.icon }
+end
+
+B.ActionFor = ActionFor
+
+-- set a secure icon up to do `a` (out of combat only)
+local function Arm(f, unit, a)
+    f.spellID, f.itemID, f.none = a.spellID, a.itemID, a.none
+    if a.macro then
+        f:SetAttribute("type1", "macro")
+        f:SetAttribute("macrotext1", a.macro)
+        f:SetAttribute("spell1", nil)
+    elseif a.spell then
+        f:SetAttribute("type1", "spell")
+        f:SetAttribute("spell1", a.spell)
+        f:SetAttribute("macrotext1", nil)
+    else
+        f:SetAttribute("type1", nil)
+    end
+    f:SetAttribute("unit", unit)
+end
+
+-------------------------------------------------------------------------------
+--  Group versions: which party each unit is in (a raid's subgroup), and
+--  which buffs enough of one party are missing to cast the group version
+-------------------------------------------------------------------------------
+local function PartyOf(unit)
+    if not IsInRaid() then return "party" end
+    local n = unit and tonumber(unit:match("^raid(%d+)$") or "")
+    if not (n and GetRaidRosterInfo) then return nil end
+    local ok, _, _, sub = pcall(GetRaidRosterInfo, n)
+    if ok and not isSecret(sub) then return sub end
+end
+
+local function GroupUsable(b)
+    if not (ns.db.groupBuffs and b.groupID) then return false end
+    if not (C_Spell and C_Spell.IsSpellUsable) then return true end
+    local ok, usable = pcall(C_Spell.IsSpellUsable, b.groupID) -- false without the reagent
+    return ok and not isSecret(usable) and usable == true
+end
+
+-- needs: list of { unit, sub, b } that are missing b; returns the set of
+-- "sub|key" that get the group version
+local function GroupPlan(needs)
+    local count, plan = {}, {}
+    for _, x in ipairs(needs) do
+        if x.sub and x.b.groupID then
+            local k = tostring(x.sub) .. "|" .. x.b.key
+            count[k] = (count[k] or 0) + 1
+            if count[k] >= GROUP_AT and GroupUsable(x.b) then plan[k] = true end
+        end
+    end
+    return plan
+end
+
+local function UsesGroup(plan, sub, b)
+    return sub ~= nil and plan[tostring(sub) .. "|" .. b.key] or false
 end
 
 -------------------------------------------------------------------------------
@@ -365,7 +498,7 @@ end
 --  The clickable icons
 -------------------------------------------------------------------------------
 local holders = {} -- [member frame] = holder with .icons
-B.stats = { shown = 0, engine = "untried" }
+B.stats = { shown = 0, group = 0, engine = "untried" }
 
 local function Holder(m)
     local h = holders[m]
@@ -392,15 +525,24 @@ local function Icon(h, i)
     if not f then
         f = CreateFrame("Button", nil, h, "SecureActionButtonTemplate")
         f:RegisterForClicks("AnyUp", "AnyDown") -- works with either "cast on key down" setting
-        f:SetAttribute("type1", "spell")
         f:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         f:SetScript("OnEnter", function(self)
-            if not self.spellID or self:GetAlpha() == 0 then return end
+            if self:GetAlpha() == 0 then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetSpellByID(self.spellID)
-            local ok, name = pcall(UnitName, self:GetAttribute("unit") or "")
-            if not ok or isSecret(name) or not name then name = "them" end
-            GameTooltip:AddLine("Click to cast on " .. name, 0.4, 1, 0.4)
+            if self.itemID then
+                GameTooltip:SetItemByID(self.itemID)
+                GameTooltip:AddLine("Click to put it on your weapon", 0.4, 1, 0.4)
+            elseif self.none then
+                GameTooltip:SetText("No poison on this weapon")
+                GameTooltip:AddLine("You have none in your bags.", 1, 1, 1)
+            elseif self.spellID then
+                GameTooltip:SetSpellByID(self.spellID)
+                local ok, name = pcall(UnitName, self:GetAttribute("unit") or "")
+                if not ok or isSecret(name) or not name then name = "them" end
+                GameTooltip:AddLine("Click to cast on " .. name, 0.4, 1, 0.4)
+            else
+                return
+            end
             GameTooltip:Show()
         end)
         f:SetScript("OnLeave", GameTooltip_Hide)
@@ -469,29 +611,43 @@ local function Update()
         return
     end
     local tankAssigned = GroupHasTank()
-    local total = 0
+    -- first who is missing what, so a party missing the same buff gets the group version
+    local rows, needs = {}, {}
     for _, m in ipairs(Members()) do
         local unit = UnitOf(m)
+        local row = { m = m, unit = unit, missing = {} }
+        rows[#rows + 1] = row
+        if remind and unit and m:IsVisible() and Alive(unit) then
+            row.sub = PartyOf(unit)
+            for _, b in ipairs(myBuffs) do
+                if Missing(unit, b, tankAssigned) then
+                    row.missing[#row.missing + 1] = b
+                    needs[#needs + 1] = { sub = row.sub, b = b }
+                end
+            end
+        end
+    end
+    local plan = GroupPlan(needs)
+    local total, group = 0, 0
+    for _, row in ipairs(rows) do
+        local m, unit = row.m, row.unit
         local h = Holder(m)
         h.combat = nil
         local n = 0
         if unit and m:IsVisible() and Alive(unit) then
-            if remind then
-                for _, b in ipairs(myBuffs) do
-                    if Missing(unit, b, tankAssigned) then
-                        local cast, icon, sid = CastFor(unit, b)
-                        n = n + 1
-                        local f = Icon(h, n)
-                        f.tex:SetTexture(icon)
-                        f.border:Hide()
-                        f.spellID, f.slot = sid, nil
-                        f:SetAttribute("spell1", cast)
-                        f:SetAttribute("unit", unit)
-                        f:SetAlpha(1)
-                        f:Show()
-                        GlowOn(f, nil)
-                    end
-                end
+            for _, b in ipairs(row.missing) do
+                local useGroup = UsesGroup(plan, row.sub, b)
+                if useGroup then group = group + 1 end
+                local a = ActionFor(unit, b, useGroup)
+                n = n + 1
+                local f = Icon(h, n)
+                f.tex:SetTexture(a.icon)
+                f.border:Hide()
+                f.slot = nil
+                Arm(f, unit, a)
+                f:SetAlpha(a.none and 0.5 or 1)
+                f:Show()
+                if a.none then GlowOff(f) else GlowOn(f, nil) end
             end
             if dispel then
                 for kind, d in pairs(Dispellable(unit)) do
@@ -501,9 +657,8 @@ local function Update()
                     f.tex:SetTexture(d.icon)
                     f.border:SetVertexColor(c[1], c[2], c[3])
                     f.border:Show()
-                    f.spellID, f.slot = myDispels[kind].spellID, nil
-                    f:SetAttribute("spell1", myDispels[kind].cast)
-                    f:SetAttribute("unit", unit)
+                    f.slot = nil
+                    Arm(f, unit, { spell = myDispels[kind].cast, spellID = myDispels[kind].spellID })
                     f:SetAlpha(1)
                     f:Show()
                     GlowOn(f, c)
@@ -515,7 +670,7 @@ local function Update()
         h:SetShown(n > 0)
         total = total + n
     end
-    B.stats.shown = total
+    B.stats.shown, B.stats.group = total, group
 end
 
 -------------------------------------------------------------------------------
@@ -653,7 +808,7 @@ local function PaintCombat()
                 elseif s and s.buff then
                     local state
                     if s.buff.weapon then
-                        state = not GetWeaponEnchantInfo()
+                        state = WeaponMissing(s.buff.weapon)
                     else
                         local has = HasBuff(unit, s.buff.names)
                         if has ~= nil then state = not has end
@@ -687,38 +842,52 @@ local function PrepareCombat()
     end
     local tankAssigned = GroupHasTank()
     HideDispelEngines()
+    -- each member's slots, and who is missing what (for the group versions)
+    local rows, needs = {}, {}
     for _, m in ipairs(Members()) do
         local unit = UnitOf(m)
+        local row = { m = m, unit = unit, slots = {} }
+        rows[#rows + 1] = row
+        if remind and unit and m:IsVisible() and UnitExists(unit) then
+            row.sub = PartyOf(unit)
+            for _, b in ipairs(myBuffs) do
+                local applies
+                if b.weapon then applies = UnitIsUnit(unit, "player") else applies = Wants(unit, b.who, tankAssigned) end
+                if applies then
+                    -- unreadable here (combat is already on): go by the last
+                    -- out-of-combat look; never seen = assume they have it
+                    local missing = false
+                    if b.weapon then
+                        missing = WeaponMissing(b.weapon)
+                    else
+                        local has = HasBuff(unit, b.names)
+                        if has == nil then has = lastHad[unit] and lastHad[unit][b.key] end
+                        if has ~= nil then missing = not has end
+                    end
+                    row.slots[#row.slots + 1] = { b = b, missing = missing }
+                    if missing then needs[#needs + 1] = { sub = row.sub, b = b } end
+                end
+            end
+        end
+    end
+    local plan = GroupPlan(needs)
+    for _, row in ipairs(rows) do
+        local m, unit = row.m, row.unit
         local h = Holder(m)
         local n = 0
-        local function Slot(cast, sid, slot)
+        local function Slot(a, slot)
             n = n + 1
             local f = Icon(h, n)
-            f.spellID, f.slot = sid, slot
-            f:SetAttribute("spell1", cast)
-            f:SetAttribute("unit", unit)
+            f.slot = slot
+            Arm(f, unit, a)
             f:Show()
         end
         if unit and m:IsVisible() and UnitExists(unit) then
-            if remind then
-                for _, b in ipairs(myBuffs) do
-                    local applies
-                    if b.weapon then applies = UnitIsUnit(unit, "player") else applies = Wants(unit, b.who, tankAssigned) end
-                    if applies then
-                        local cast, icon, sid = CastFor(unit, b)
-                        -- unreadable here (combat is already on): go by the last
-                        -- out-of-combat look; never seen = assume they have it
-                        local missing = false
-                        if b.weapon then
-                            missing = not GetWeaponEnchantInfo()
-                        else
-                            local has = HasBuff(unit, b.names)
-                            if has == nil then has = lastHad[unit] and lastHad[unit][b.cast] end
-                            if has ~= nil then missing = not has end
-                        end
-                        Slot(cast, sid, { buff = b, icon = icon, cast = cast, missing = missing })
-                    end
-                end
+            for _, x in ipairs(row.slots) do
+                local group = UsesGroup(plan, row.sub, x.b)
+                local a = ActionFor(unit, x.b, group)
+                Slot(a, { buff = x.b, icon = a.icon, cast = a.spell, missing = x.missing,
+                    group = group, sub = row.sub })
             end
             if dispel then
                 -- one slot per dispel spell (Cleanse covers three debuff types)
@@ -732,7 +901,7 @@ local function PrepareCombat()
                         else
                             s = { kinds = { kind }, icon = C_Spell.GetSpellTexture(d.spellID) }
                             bySpell[d.cast] = s
-                            Slot(d.cast, d.spellID, s)
+                            Slot({ spell = d.cast, spellID = d.spellID }, s)
                         end
                     end
                 end
@@ -740,7 +909,7 @@ local function PrepareCombat()
         end
         for k = n + 1, #h.icons do h.icons[k]:Hide() end
         Lay(h, n)
-        h.unit = unit
+        h.unit, h.sub = unit, row.sub
         h.combat = n > 0
         h:SetShown(n > 0)
         if n > 0 and not IsInRaid() then
@@ -754,21 +923,47 @@ local function PrepareCombat()
 end
 
 -- you cast one of your buffs in combat: that slot is done. A group version
--- (not the slot's own spell) covers everyone.
+-- covers the whole party of whoever it went on (everyone, if that can't be told).
 local sentTo = {}
 local function OnBuffCast(spell)
     local target = sentTo[spell]
     sentTo[spell] = nil
+    local names, targetSub = {}, nil
+    for _, hh in pairs(holders) do
+        if hh.combat then
+            local ok, name = pcall(UnitName, hh.unit)
+            if ok and name and not isSecret(name) then
+                names[hh] = name
+                if name == target then targetSub = hh.sub end
+            end
+        end
+    end
     for _, h in pairs(holders) do
         if h.combat then
-            local ok, name = pcall(UnitName, h.unit)
-            local same = ok and name and not isSecret(name) and name == target
+            local same = names[h] ~= nil and names[h] == target
             for _, f in ipairs(h.icons) do
                 local s = f.slot
-                if s and s.buff and (s.buff.names and s.buff.names[spell] or s.cast == spell)
-                    and (same or s.cast ~= spell) then
-                    s.missing = false
+                local b = s and s.buff
+                if b and (b.names and b.names[spell] or s.cast == spell) then
+                    if b.groupCast == spell then
+                        if targetSub == nil or h.sub == targetSub then s.missing = false end
+                    elseif same or s.cast ~= spell then
+                        s.missing = false
+                    end
                 end
+            end
+        end
+    end
+end
+
+-- a slot cleared by a click; a group version clears its whole party
+local function ClearSlot(slot)
+    slot.missing = false
+    if not slot.group then return end
+    for _, h in pairs(holders) do
+        if h.combat and h.sub == slot.sub then
+            for _, f in ipairs(h.icons) do
+                if f.slot and f.slot.buff == slot.buff then f.slot.missing = false end
             end
         end
     end
@@ -801,7 +996,7 @@ local function ClickLanded(id)
         end
     end
     clicked = nil
-    c.slot.missing = false
+    ClearSlot(c.slot)
     Queue()
 end
 
@@ -1063,7 +1258,7 @@ end)
 
 local EVENTS = { "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
     "PLAYER_REGEN_DISABLED", "SPELLS_CHANGED", "UNIT_CONNECTION", "UNIT_FLAGS", "PLAYER_ROLES_ASSIGNED",
-    "UNIT_INVENTORY_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
+    "UNIT_INVENTORY_CHANGED", "BAG_UPDATE_DELAYED", "EDIT_MODE_LAYOUTS_UPDATED", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED",
     "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }
 
 local function Anything()
@@ -1165,7 +1360,7 @@ ns.AddStats(function()
     local d = {}
     for kind in pairs(myDispels or {}) do d[#d + 1] = kind end
     parts[#parts + 1] = "dispels=[" .. table.concat(d, ",") .. "]"
-    parts[#parts + 1] = "icons shown=" .. B.stats.shown
+    parts[#parts + 1] = "icons shown=" .. B.stats.shown .. " (group " .. B.stats.group .. ")"
     parts[#parts + 1] = "timers by=" .. B.stats.engine
     parts[#parts + 1] = "dispel display=" .. tostring(dispelEngineOK)
     return "buffs: " .. table.concat(parts, " ")

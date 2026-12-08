@@ -26,19 +26,21 @@ local CAST_H = 10
 -------------------------------------------------------------------------------
 --  Where each one goes (out of combat)
 -------------------------------------------------------------------------------
-local function Beside(f, tf, side, fallbackX)
+-- dx, dy: the nudge from the options
+local function Beside(f, tf, side, fallbackX, dx, dy)
+    dx, dy = dx or 0, dy or 0
     f:ClearAllPoints()
     if not tf then
-        f:SetPoint("CENTER", UIParent, "CENTER", fallbackX, -150)
+        f:SetPoint("CENTER", UIParent, "CENTER", fallbackX + dx, -150 + dy)
     elseif side > 0 then
-        f:SetPoint("LEFT", tf, "RIGHT", GAP, 0)
+        f:SetPoint("LEFT", tf, "RIGHT", GAP + dx, dy)
     else
-        f:SetPoint("RIGHT", tf, "LEFT", -GAP, 0)
+        f:SetPoint("RIGHT", tf, "LEFT", -GAP + dx, dy)
     end
 end
 
-local function PlaceToT(f) Beside(f, TargetFrame, 1, 300) end
-local function PlacePet(f) Beside(f, PlayerFrame, -1, -300) end
+local function PlaceToT(f) Beside(f, TargetFrame, 1, 300, ns.db.totX, ns.db.totY) end
+local function PlacePet(f) Beside(f, PlayerFrame, -1, -300, ns.db.petX, ns.db.petY) end
 local function PlaceFocus(f)
     f:ClearAllPoints()
     if FocusFrame then

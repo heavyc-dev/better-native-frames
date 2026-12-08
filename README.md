@@ -18,6 +18,8 @@ part of the game instead of blocks from another UI. For WoW Forever.
 - **Buff icons**, your choice of: an icon for each of your buffs someone is
   missing (click it to cast), or the buffs you have on them with timers. Plus
   a clickable icon for a debuff you can remove, and your HoTs with timers.
+  Several in a party missing the same buff get the group version; rogues
+  get a poison reminder per weapon.
   They keep working in combat.
 - **Small touches**: leader crown and raid marker, grey when dead or offline,
   incoming heals drawn like your own frame's, small frames fade out of range.

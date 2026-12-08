@@ -87,12 +87,17 @@ ns.defaults = {
     buffIcons      = "missing", -- missing (clickable, buffs you can cast) / yours (your buffs on them) / off
     dispelIcons    = true,   -- clickable icon for a debuff you can remove
     hotIcons       = true,   -- your heals over time, with timers
+    groupBuffs     = true,   -- several in a party missing a buff: the group version
     buffGlow       = true,   -- a soft pulse on the clickable icons
     -- small frames
     tot            = true,   -- target of target, right of the target frame
     focus          = true,   -- focus, where Blizzard's focus frame is (move it in Edit Mode)
     pet            = true,   -- pet, left of your own frame
     rangeFade      = true,   -- small frames fade out of range, like the party frames
+    totX           = 0,      -- target of target moved from its spot (UI units)
+    totY           = 0,
+    petX           = 0,      -- pet moved from its spot
+    petY           = 0,
     -- access
     minimapButton  = false,  -- round minimap button (the addon compartment entry is always there)
     minimapAngle   = 200,    -- its spot around the minimap, in degrees

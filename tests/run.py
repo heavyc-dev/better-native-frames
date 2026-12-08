@@ -194,8 +194,8 @@ PowerBarColor = setmetatable({}, { __index = function() return { r = 0, g = 0, b
 GetQuestDifficultyColor = function() return { r = 1, g = 1, b = 0 } end
 GetThreatStatusColor = function() return 1, 0, 0 end
 InCombatLockdown = function() return false end
-UnitExists = function(u) return u == "player" or u == "party1" end
-UnitClass = function() return "Warrior", "WARRIOR" end
+UnitExists = function(u) return u == "player" or u == "party1" or u == "party2" or u == "party3" end
+UnitClass = function() return "Priest", "PRIEST" end
 UnitName = function() return "Tester" end
 UnitLevel = function() return 60 end
 UnitHealth = function() return 100 end
@@ -234,8 +234,12 @@ GetRealmName = function() return "Realm" end
 GetTime = function() return 100 end
 GetWeaponEnchantInfo = function() return false end
 GameTooltip_Hide = function() end
-IsPlayerSpell = function(id) return id == 6673 end -- a warrior with Battle Shout
+-- a priest with Fortitude and Prayer of Fortitude
+IsPlayerSpell = function(id) return id == 1243 or id == 21562 end
+GetItemCount = function(id) return id == 2892 and 3 or 0 end -- Deadly Poison in the bags
+GetInventoryItemID = function() return nil end
 C_Spell = {
+    IsSpellUsable = function() return true end,
     GetSpellName = function(id) return "Spell" .. id end,
     GetSpellTexture = function() return 136000 end,
     GetSpellInfo = function() return nil end,
@@ -289,7 +293,19 @@ return function(fireLoaded, fireLogin)
         ns.db.buffIcons = mode
         try("buff mode " .. mode, ns.Refresh)
     end
-    assert(ns.Buffs.stats.shown >= 1, "no missing-buff icon for Battle Shout")
+    assert(ns.Buffs.stats.shown >= 4, "missing Fortitude on 4 people showed " .. ns.Buffs.stats.shown)
+    assert(ns.Buffs.stats.group == 4, "4 in a party missing Fortitude: group version on " .. ns.Buffs.stats.group)
+    ns.db.groupBuffs = false
+    try("no group buffs", ns.Refresh)
+    assert(ns.Buffs.stats.group == 0, "group version with the option off")
+    ns.db.groupBuffs = true
+    try("group buffs", ns.Refresh)
+    -- a rogue's off-hand poison: Deadly, from the bags, onto slot 17
+    local a = ns.Buffs.ActionFor("player", { poison = true, weapon = 17 })
+    assert(a.macro == "/use item:2892\n/use 17", "poison macro: " .. tostring(a.macro))
+    -- nudging the target of target and pet
+    ns.db.totX, ns.db.petY = 12, -8
+    try("nudge", ns.Refresh)
     FIRE("UNIT_AURA", "party1")
     FIRE("PLAYER_REGEN_DISABLED")
     FIRE("PLAYER_REGEN_ENABLED")

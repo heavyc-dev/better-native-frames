@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+
+- Group buffs: when 3 or more in one party (a raid's subgroup) are missing
+  the same buff, their icons cast the group version (Gift of the Wild,
+  Prayer of Fortitude, Prayer of Spirit, Arcane Brilliance) if you know it
+  and have the reagent. Option to turn it off.
+- Rogues: a reminder for each weapon without a poison; click puts on the
+  best one in your bags (Instant on the main hand, Deadly on the off hand)
+- Target of target and pet can be nudged from their spots (options > Small
+  frames)
+
 ## 0.2.1
 
 - Raids: frames are looked up by unit instead of checked one by one on every
