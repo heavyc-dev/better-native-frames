@@ -50,10 +50,19 @@ end
 --  This character, and its talent spec
 -------------------------------------------------------------------------------
 local function Me()
-    local name, realm = UnitName("player"), GetRealmName and GetRealmName() or ""
-    local key = tostring(name) .. "-" .. tostring(realm)
+    -- some clients give no realm name: then the key is just "Name-"
+    local realm = (GetNormalizedRealmName and GetNormalizedRealmName())
+    if type(realm) ~= "string" or realm == "" then realm = GetRealmName and GetRealmName() or "" end
+    local name = tostring(UnitName("player"))
+    local key = name .. "-" .. tostring(realm)
     ns.db.chars = ns.db.chars or {}
     local c = ns.db.chars[key]
+    -- a realm name this client gave later: keep what was saved without one
+    if not c and realm ~= "" and ns.db.chars[name .. "-"] then
+        c = ns.db.chars[name .. "-"]
+        ns.db.chars[name .. "-"] = nil
+        ns.db.chars[key] = c
+    end
     if not c then
         c = { profile = P.DEFAULT, spec = {} }
         ns.db.chars[key] = c

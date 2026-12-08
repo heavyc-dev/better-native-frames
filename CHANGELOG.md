@@ -10,6 +10,11 @@
   best one in your bags (Instant on the main hand, Deadly on the off hand)
 - Target of target and pet can be nudged from their spots (options > Small
   frames)
+- Options asked for in a fight (/bnf, the minimap button) open when it ends:
+  the game refuses an addon opening Settings mid-combat
+- /bnf debug lists any call the game refused, with whether you were in
+  combat
+- Clients that give no realm name: settings saved per character still work
 
 ## 0.2.1
 
