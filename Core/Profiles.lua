@@ -123,6 +123,13 @@ function P.Delete(name)
     return true
 end
 
+-- every setting back to how it comes; the active profile keeps the result
+function P.Reset()
+    for _, k in ipairs(P.Keys()) do ns.db[k] = ns.defaults[k] end
+    ns.Refresh()
+    ns.Print("Settings back to defaults (profile %s).", P.Active())
+end
+
 -- the profile a talent spec switches to, or nil (stay on whatever is active)
 function P.SpecProfile(group) return Me().spec[group] end
 function P.SetSpecProfile(group, name)
@@ -298,6 +305,20 @@ StaticPopupDialogs["BETTERNATIVEFRAMES_DELETEPROFILE"] = {
     hideOnEscape = true,
 }
 
+StaticPopupDialogs["BETTERNATIVEFRAMES_RESET"] = {
+    text = "Put every Better Native Frames setting in the profile %s back to how it comes?\n\n(Size & layout are your Edit Mode layout's and stay as they are.)",
+    button1 = RESET or "Reset",
+    button2 = CANCEL or "Cancel",
+    OnAccept = function()
+        P.Reset()
+        if ns.Options and ns.Options.Redisplay then ns.Options.Redisplay() end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
+
+function P.ShowReset() StaticPopup_Show("BETTERNATIVEFRAMES_RESET", P.Active()) end
 function P.ShowExport() StaticPopup_Show("BETTERNATIVEFRAMES_EXPORT") end
 function P.ShowImport() StaticPopup_Show("BETTERNATIVEFRAMES_IMPORT") end
 function P.ShowNew() StaticPopup_Show("BETTERNATIVEFRAMES_NEWPROFILE") end

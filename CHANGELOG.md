@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+- Raids: frames are looked up by unit instead of checked one by one on every
+  health, aura and threat change; threat-list updates are batched
+- Apply on one of Blizzard's own Edit Mode layouts copies it into a layout of
+  yours ("Better Native Frames") instead of refusing
+- Offer to switch to raid-style party frames when the party look is on but
+  the portrait party frames are in use
+- Reset to defaults (options > Profiles)
+- What your class gets from the buff icons: in the Buffs tooltip and the
+  walkthrough
+
 ## 0.2.0
 
 - Buff icons on the party and raid frames: missing buffs you can cast

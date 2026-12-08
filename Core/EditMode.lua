@@ -43,6 +43,25 @@ local function LayoutsForSave()
     return info, n
 end
 
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = Copy(v) end
+    return c
+end
+
+-- "Better Native Frames", or "... 2" and up if you have that name already
+local function CopyName(layouts)
+    local taken = {}
+    for _, l in ipairs(layouts) do if l.layoutName then taken[l.layoutName] = true end end
+    local name, n = ns.NAME, 1
+    while taken[name] do
+        n = n + 1
+        name = ("%s %d"):format(ns.NAME, n)
+    end
+    return name
+end
+
 local function FindSystem(layout, which)
     local system = Enum_("EditModeSystem", "UnitFrame")
     local index = Enum_("EditModeUnitFrameSystemIndices", which)
@@ -107,7 +126,24 @@ function E.Apply(v)
     if not info then return false, "Edit Mode isn't ready yet; try again in a moment." end
     local active = info.activeLayout
     if active <= presetCount then
-        return false, "Your Edit Mode layout is one of Blizzard's own, which can't be changed. In Edit Mode, copy it (Layout > Copy Layout), then try again."
+        -- one of Blizzard's own layouts, which can't be changed: make a copy
+        -- of it yours (as Edit Mode's Copy Layout does) and change that
+        local copy = Copy(info.layouts[active])
+        copy.layoutName = CopyName(info.layouts)
+        copy.layoutType = Enum.EditModeLayoutType and Enum.EditModeLayoutType.Account or 0
+        local layouts = info.layouts
+        -- with the account layouts (before the first character one)
+        local slot = #layouts + 1
+        for i = presetCount + 1, #layouts do
+            if Enum.EditModeLayoutType and layouts[i].layoutType == Enum.EditModeLayoutType.Character then
+                slot = i
+                break
+            end
+        end
+        table.insert(layouts, slot, copy)
+        info.activeLayout = slot
+        active = slot
+        ns.db.layoutNotice = copy.layoutName -- said after the reload
     end
     local layout = info.layouts[active]
     local party, raid = FindSystem(layout, "Party"), FindSystem(layout, "Raid")
@@ -150,3 +186,11 @@ function E.MatchPlayerSize()
     local h = 2 * st.edge + 2 * st.seam + health * 2 + power
     return Clamp(Even(w + 2 * st.edge), L.minW, L.maxW), Clamp(Even(h), L.minH, L.maxH)
 end
+
+-- after a reload that copied one of Blizzard's layouts: say so once
+ns.OnLogin(function()
+    local name = ns.db.layoutNotice
+    if not name then return end
+    ns.db.layoutNotice = nil
+    ns.Print("Blizzard's own Edit Mode layouts can't be changed, so your size and layout went into a copy, \"%s\". It's your active layout now; switch back any time in Edit Mode.", name)
+end)

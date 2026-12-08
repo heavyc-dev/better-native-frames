@@ -88,6 +88,24 @@ local HOT_RANKS = {
                17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 },
 }
 
+-- what each class gets, for the options and the walkthrough
+local CLASS_NOTE = {
+    DRUID   = "Mark of the Wild on everyone, Thorns on the tank and you; curses and poisons to remove; Rejuvenation and Regrowth timers.",
+    PRIEST  = "Fortitude on everyone, Divine Spirit on mana users, Inner Fire on you; magic and diseases to remove; Renew and Power Word: Shield timers.",
+    MAGE    = "Arcane Intellect on mana users, your armor on you; curses to remove.",
+    PALADIN = "A Blessing on everyone (Wisdom for mana users, Might for the rest), your aura on you; magic, poisons and diseases to remove.",
+    SHAMAN  = "Lightning Shield and a weapon imbue on you; poisons and diseases to remove.",
+    HUNTER  = "An Aspect and Trueshot Aura on you.",
+    WARLOCK = "Demon Armor on you.",
+    WARRIOR = "Battle Shout on you.",
+    ROGUE   = "Nothing to remind you of: poisons are items, not spells.",
+}
+
+function B.ClassNote()
+    local name = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[CLASS]) or CLASS or "Your class"
+    return ("%s: %s"):format(name, CLASS_NOTE[CLASS] or "nothing tracked for your class yet.")
+end
+
 local KIND_ORDER = { "Magic", "Curse", "Poison", "Disease" }
 local function KindColor(kind) return G.DISPEL[kind] or { 1, 0, 0 } end
 
@@ -993,7 +1011,8 @@ local queued = false
 function Queue()
     if queued then return end
     queued = true
-    C_Timer.After(0.2, function()
+    -- each pass reads every member's auras: in a raid, at most twice a second
+    C_Timer.After(IsInRaid() and 0.5 or 0.2, function()
         queued = false
         if InCombatLockdown() then ns.Try("buff icons", PaintCombat) else ns.Try("buff icons", Update) end
         ns.Try("timers", UpdateTimers)

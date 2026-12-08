@@ -197,7 +197,7 @@ local function Build()
         { "missing", "Missing ones I can cast (click to cast)" },
         { "yours", "Mine on them, with timers" },
         { "off", "Off" },
-    }, "Missing: an icon for each of your buffs someone is missing (Fortitude, Mark of the Wild, Arcane Intellect...), click it to cast. Gone once they have it. Mine: the buffs you've put on them, with timers, in combat too.")
+    }, "Missing: an icon for each of your buffs someone is missing (Fortitude, Mark of the Wild, Arcane Intellect...), click it to cast. Gone once they have it. Mine: the buffs you've put on them, with timers, in combat too." .. (ns.Buffs and ns.Buffs.ClassNote and ("|n|n" .. ns.Buffs.ClassNote()) or ""))
     Check("dispelIcons", "Debuffs I can remove (click to dispel)",
         "An icon for a debuff you can remove, in its type's color; click it to cast your dispel on them.")
     Check("hotIcons", "My heals over time",
@@ -258,6 +258,8 @@ local function Build()
                 function() return Names(true) end,
                 "With dual talent specs: switching spec switches to this profile.")
         end
+        Button("Reset to defaults", "Reset", function() P.ShowReset() end,
+            "Every setting on this page back to how it comes, in the active profile. Size & layout stay as they are.")
         Button("Export settings", "Export", function() P.ShowExport() end,
             "Your settings and size & layout as one line of text, to keep or share. Same as /bnf export.")
         Button("Import settings", "Import", function() P.ShowImport() end,
@@ -280,4 +282,47 @@ ns.OnLogin(function()
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
     ev:SetScript("OnEvent", function() current = nil end)
+end)
+
+-------------------------------------------------------------------------------
+--  The party look needs Blizzard's raid-style party frames. With the
+--  portrait ones in use it would do nothing, silently: offer to switch, once
+--  after login, and again whenever the party look is turned on.
+-------------------------------------------------------------------------------
+StaticPopupDialogs["BETTERNATIVEFRAMES_RAIDSTYLE"] = {
+    text = "Better Native Frames' party look works on Blizzard's raid-style party frames, but you're using the portrait ones.\n\nSwitch to raid-style party frames? (saved in your Edit Mode layout; reloads)",
+    button1 = "Switch",
+    button2 = "Not now",
+    OnAccept = function() O.Apply({ raidStyle = true }) end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
+
+local function PortraitParty()
+    local v = O.Values()
+    return ns.db.party and v.raidStyle == false
+end
+
+local function OfferRaidStyle()
+    if InCombatLockdown() or not PortraitParty() then return end
+    StaticPopup_Show("BETTERNATIVEFRAMES_RAIDSTYLE")
+end
+
+ns.OnLogin(function()
+    -- the walkthrough asks this itself; after that, once
+    if not ns.db.wizardOffered or ns.db.raidStyleOffered then return end
+    C_Timer.After(5, function()
+        if PortraitParty() then
+            ns.db.raidStyleOffered = true
+            OfferRaidStyle()
+        end
+    end)
+end)
+
+local partyWasOn
+ns.OnLogin(function() partyWasOn = ns.db.party end)
+ns.OnRefresh(function()
+    if ns.db.party and not partyWasOn then OfferRaidStyle() end
+    partyWasOn = ns.db.party
 end)

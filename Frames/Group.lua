@@ -72,7 +72,20 @@ function G.StyleOf(f)
     if ns.db.raid and G.IsRaid(f) then return L.RAID end
 end
 
+-- Kept until Blizzard sets its frames up again (a new frame, the roster, a
+-- vehicle, the layout): in a raid the unit events below come many times a
+-- second, and looking 80 frame names up each time adds up. Don't change the
+-- returned list.
+local styled
+local byUnit = {} -- unit token -> the styled frames showing it
+
+function G.Forget()
+    styled = nil
+    wipe(byUnit)
+end
+
 function G.AllStyled()
+    if styled then return styled end
     local list = {}
     if ns.db.party then
         for _, f in ipairs(G.PartyMembers()) do list[#list + 1] = f end
@@ -80,10 +93,36 @@ function G.AllStyled()
     if ns.db.raid then
         for _, f in ipairs(G.RaidMembers()) do list[#list + 1] = f end
     end
+    styled = list
     return list
 end
 
 local function UnitOf(f) return f.displayedUnit or f.unit end
+
+-- the styled frames showing unit (by its own token, or another for the same
+-- person: "player" is also a "raidN"). Worked out once per token; not kept
+-- when the game hid whether two tokens are the same person.
+local function FramesFor(unit)
+    local list = byUnit[unit]
+    if list then return list end
+    list = {}
+    local sure = true
+    for _, f in ipairs(G.AllStyled()) do
+        local u = UnitOf(f)
+        if u == unit then
+            list[#list + 1] = f
+        elseif u then
+            local ok, same = pcall(UnitIsUnit, u, unit)
+            if not ok or isSecret(same) then
+                sure = false
+            elseif same then
+                list[#list + 1] = f
+            end
+        end
+    end
+    if sure then byUnit[unit] = list end
+    return list
+end
 
 -- dead, a ghost, or offline (never a hidden value: those read as "no")
 function G.Gone(unit)
@@ -311,6 +350,7 @@ end
 --  re-writes the name and health text on every update.
 -------------------------------------------------------------------------------
 local function OnSetup(f)
+    G.Forget() -- a frame was set up or given another unit
     if G.StyleOf(f) then G.Queue() end
 end
 
@@ -336,7 +376,8 @@ local hooked
 local function InstallHooks()
     if hooked then return end
     hooked = true
-    for _, fn in ipairs({ "CompactUnitFrame_SetUpFrame", "DefaultCompactUnitFrameSetup", "CompactUnitFrame_UpdateAll" }) do
+    for _, fn in ipairs({ "CompactUnitFrame_SetUpFrame", "DefaultCompactUnitFrameSetup", "CompactUnitFrame_UpdateAll",
+        "CompactUnitFrame_SetUnit" }) do
         if type(_G[fn]) == "function" then hooksecurefunc(fn, OnSetup) end
     end
     if type(CompactUnitFrame_UpdateName) == "function" then
@@ -357,7 +398,12 @@ local function InstallHooks()
         "EDIT_MODE_LAYOUTS_UPDATED" }) do
         pcall(ev.RegisterEvent, ev, e)
     end
-    ev:SetScript("OnEvent", G.Queue)
+    pcall(ev.RegisterEvent, ev, "UNIT_ENTERED_VEHICLE")
+    pcall(ev.RegisterEvent, ev, "UNIT_EXITED_VEHICLE")
+    ev:SetScript("OnEvent", function()
+        G.Forget()
+        G.Queue()
+    end)
 
     -- by unit, straight away: power numbers, the outline (threat, dispel),
     -- class and level
@@ -367,7 +413,10 @@ local function InstallHooks()
         "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE" }) do
         pcall(uev.RegisterEvent, uev, e)
     end
+    -- everyone at once, at most every 0.1s: threat lists change constantly in a fight
+    local everyQueued
     local function Every()
+        everyQueued = nil
         UpdateAllPower()
         for _, f in ipairs(G.AllStyled()) do
             ns.Try("outline", G.UpdateOutline, f)
@@ -375,34 +424,36 @@ local function InstallHooks()
         end
     end
     uev:SetScript("OnEvent", function(_, event, unit)
+        if event == "GROUP_ROSTER_UPDATE" then G.Forget() end
         -- combat state, roster, or a mob's threat list (its unit is the mob): everyone
         if event == "UNIT_THREAT_LIST_UPDATE" or not (event:find("^UNIT_") and unit) then
-            C_Timer.After(0, Every)
+            if not everyQueued then
+                everyQueued = true
+                C_Timer.After(0.1, Every)
+            end
             return
         end
         if not (unit == "player" or unit:match("^party%d$") or unit:match("^raid%d+$")) then return end
         local health = event == "UNIT_HEALTH" -- only dying and coming back matter here
         local outline = event == "UNIT_THREAT_SITUATION_UPDATE" or event == "UNIT_AURA"
         local strip = event == "UNIT_LEVEL" or event == "UNIT_CONNECTION"
-        for _, f in ipairs(G.AllStyled()) do
+        for _, f in ipairs(FramesFor(unit)) do
             local u = UnitOf(f)
-            if u and (u == unit or UnitIsUnit(u, unit)) then
-                if health then
-                    local gone = ns.db.deadLook and G.Gone(u) or false
-                    if gone ~= (f.__bnfGone or false) then
-                        f.__bnfGone = gone
-                        ns.Try("outline", G.UpdateOutline, f)
-                        ns.Try("strip", G.UpdateStrip, f)
-                        ns.Try("power", G.UpdatePower, f)
-                    end
-                elseif outline then
+            if health then
+                local gone = ns.db.deadLook and G.Gone(u) or false
+                if gone ~= (f.__bnfGone or false) then
+                    f.__bnfGone = gone
                     ns.Try("outline", G.UpdateOutline, f)
-                elseif strip then
                     ns.Try("strip", G.UpdateStrip, f)
                     ns.Try("power", G.UpdatePower, f)
-                else
-                    ns.Try("power", G.UpdatePower, f)
                 end
+            elseif outline then
+                ns.Try("outline", G.UpdateOutline, f)
+            elseif strip then
+                ns.Try("strip", G.UpdateStrip, f)
+                ns.Try("power", G.UpdatePower, f)
+            else
+                ns.Try("power", G.UpdatePower, f)
             end
         end
     end)
@@ -419,6 +470,7 @@ end)
 G.wasOn = {}
 ns.OnLogin(function() G.wasOn = { party = ns.db.party, raid = ns.db.raid, healBars = ns.db.healBars } end)
 ns.OnRefresh(function()
+    G.Forget()
     if ns.db.party or ns.db.raid then InstallHooks() end
     if (G.wasOn.party and not ns.db.party) or (G.wasOn.raid and not ns.db.raid)
         or (G.wasOn.healBars and not ns.db.healBars) then

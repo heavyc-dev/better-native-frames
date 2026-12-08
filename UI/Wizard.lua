@@ -11,7 +11,7 @@
 local _, ns = ...
 
 local ICON = "Interface\\Icons\\Spell_Holy_PrayerOfHealing"
-local W, H = 380, 300
+local W, H = 380, 330
 
 local wizard
 local step = 1
@@ -157,6 +157,7 @@ local STEPS = {
             Text(p, "Also:", "GameFontNormal", -104)
             Check(p, -126, "Debuffs I can remove (click to dispel)", function() return ns.db.dispelIcons end, function(v) Set("dispelIcons", v) end)
             Check(p, -154, "My heals over time, with timers", function() return ns.db.hotIcons end, function(v) Set("hotIcons", v) end)
+            if ns.Buffs and ns.Buffs.ClassNote then Text(p, ns.Buffs.ClassNote(), "GameFontDisableSmall", -188) end
         end,
     },
     {

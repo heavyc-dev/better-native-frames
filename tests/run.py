@@ -158,12 +158,13 @@ Enum = {
     EditModeUnitFrameSystemIndices = { Party = 5, Raid = 6 },
     EditModeUnitFrameSetting = { UseRaidStylePartyFrames = 4, UseHorizontalGroups = 6, FrameWidth = 10,
         FrameHeight = 11, RaidGroupDisplayType = 13, RowSize = 15 },
+    EditModeLayoutType = { Account = 0, Character = 1 },
 }
 local function Sys(index, settings) return { system = 3, systemIndex = index, settings = settings } end
 SAVED = nil
 C_EditMode = {
     GetLayouts = function()
-        return { activeLayout = 3, layouts = { { layoutName = "Mine", systems = {
+        return { activeLayout = ACTIVE or 3, layouts = { { layoutName = "Mine", layoutType = 0, systems = {
             Sys(5, { { setting = 4, value = 1 }, { setting = 10, value = 48 }, { setting = 11, value = 20 } }),
             Sys(6, { { setting = 10, value = 18 }, { setting = 11, value = 10 } }),
         } } } }
@@ -171,7 +172,12 @@ C_EditMode = {
     SaveLayouts = function(info) SAVED = info end,
     SetActiveLayout = function() end,
 }
-EditModePresetLayoutManager = { GetCopyOfPresetLayouts = function() return { { systems = {} }, { systems = {} } } end }
+local function PresetSystems()
+    return { Sys(5, { { setting = 4, value = 1 } }), Sys(6, {}) }
+end
+EditModePresetLayoutManager = { GetCopyOfPresetLayouts = function()
+    return { { layoutName = "Modern", systems = PresetSystems() }, { layoutName = "Classic", systems = PresetSystems() } }
+end }
 
 C_Timer = { After = function(_, fn) fn() end }
 C_UnitAuras = { GetAuraDataByIndex = function() return nil end }
@@ -307,6 +313,22 @@ return function(fireLoaded, fireLogin)
     assert(got and got > 10, "import took " .. tostring(got))
     assert(ns.db.powerText == "always" and ns.db.levels == true, "import didn't set values")
     assert(P.Import("hello") == nil, "junk imported")
+    -- reset: everything back to defaults
+    ns.db.threat, ns.db.buffIcons = false, "off"
+    try("reset", P.Reset)
+    assert(ns.db.threat == true and ns.db.buffIcons == "missing", "reset didn't restore defaults")
+    -- a Blizzard preset layout active: apply copies it into a layout of yours
+    ACTIVE, SAVED, RELOADED = 1, nil, nil
+    assert(ns.EditMode.Apply({ partyW = 100 }), "apply on a preset refused")
+    local copy = SAVED.layouts[SAVED.activeLayout]
+    assert(copy.layoutName == "Better Native Frames" and copy.layoutType == 0, "preset not copied: " .. tostring(copy.layoutName))
+    assert(SAVED.layouts[1].layoutName == "Modern", "preset itself changed place")
+    assert(ns.db.layoutNotice == "Better Native Frames", "no notice for after the reload")
+    ACTIVE = nil
+    -- unit events go to the right frame through the cache, and roster changes forget it
+    FIRE("UNIT_AURA", "party1")
+    FIRE("GROUP_ROSTER_UPDATE")
+    FIRE("UNIT_HEALTH", "party1")
     try("slash", SlashCmdList.BETTERNATIVEFRAMES, "help")
     try("stats", ns.Stats)
     return #ns.errorOrder == 0 or table.concat(ns.errorOrder, "; ")
@@ -353,4 +375,4 @@ if failures:
     for f in failures:
         print("  " + f)
     sys.exit(1)
-print(f"ok: {len(sources)} files parse, toc complete, load + login + options + demo + walkthrough + buff icons + combat + profiles + import/export + apply run clean")
+print(f"ok: {len(sources)} files parse, toc complete, load + login + options + demo + walkthrough + buff icons + combat + profiles + import/export + reset + preset copy + apply run clean")
