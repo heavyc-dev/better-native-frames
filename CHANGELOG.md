@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- Group icons (raid marks, leader) update once after a burst of roster changes,
+  instead of once per change
+
 ## 0.3.1
 
 - Fixed an error on the small frames (range fade) in combat, and the same
