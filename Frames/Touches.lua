@@ -128,7 +128,16 @@ end
 --  Events
 -------------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function() C_Timer.After(0, UpdateAll) end)
+-- a burst of events (roster, marks, leader) runs one update on the next frame
+local queued
+ev:SetScript("OnEvent", function()
+    if queued then return end
+    queued = true
+    C_Timer.After(0, function()
+        queued = nil
+        UpdateAll()
+    end)
+end)
 
 local started
 local function Start()
